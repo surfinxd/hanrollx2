@@ -157,7 +157,8 @@
       <button class="ghost" id="downloadBtn" type="button" disabled>다운로드로 저장</button>
     </div>
     <div class="status" id="saveStatus"></div>
-    <div class="row" style="margin-top:10px">
+    <p class="help" id="albumQuestion" style="margin:12px 0 6px">저장한 뒤 사진 앱(앨범)을 열어 확인해 주세요.</p>
+    <div class="row">
       <button class="ghost" id="albumYesBtn" type="button" disabled>앨범에 들어갔어요</button>
       <button class="ghost" id="albumNoBtn" type="button" disabled>앨범에 없어요</button>
     </div>
@@ -181,7 +182,7 @@
     </div>
     <div class="status" id="copyStatus"></div>
     <textarea id="resultText" readonly aria-label="결과 텍스트"></textarea>
-    <p class="note">검증 페이지 v1 · 2026-12-20</p>
+    <p class="note">검증 페이지 v2 · 2026-12-20</p>
   </section>
 </main>
 
@@ -194,14 +195,15 @@
 
   // ---------- 결과 저장소 ----------
   const result = {
-    page: 'hanrollx2-verify-v1',
+    page: 'hanrollx2-verify-v2',
     time: new Date().toISOString(),
     env: {},
     camera: { status: 'wait' },
     capture: { status: 'wait' },
     share: { status: 'wait' },
     download: { status: 'wait' },
-    album: { status: 'wait' },
+    albumShare: { status: 'wait' },
+    albumDownload: { status: 'wait' },
     sound: { status: 'wait' },
     vibrate: { status: 'wait' },
     external: { status: 'wait' },
@@ -434,6 +436,7 @@
   let lastBlob = null;
   let lastUrl = null;
   let lastShotAt = 0;
+  let lastSaveMethod = null; // 'share' | 'download'
 
   function currentFilm() {
     const el = document.querySelector('input[name="film"]:checked');
@@ -548,7 +551,15 @@
       drawDateStamp(ctx, w, h);
       const tFilter = Math.round(performance.now() - t0);
 
-      const blob = await toBlob(canvas, 'image/jpeg', 0.8);
+      // 목표 500KB 이하: 품질 0.8부터 시작해 넘으면 낮춰서 다시 압축 (PRD 6장 이미지 규격)
+      const TARGET = 500 * 1024;
+      let quality = 0.8;
+      let blob = await toBlob(canvas, 'image/jpeg', quality);
+      for (const q of [0.72, 0.64, 0.56]) {
+        if (!blob || blob.size <= TARGET) break;
+        quality = q;
+        blob = await toBlob(canvas, 'image/jpeg', quality);
+      }
       const tTotal = Math.round(performance.now() - t0);
       if (!blob) throw new Error('toBlob returned null');
 
@@ -561,14 +572,14 @@
       const kb = Math.round(blob.size / 1024);
       result.capture = {
         status: 'ok', film, width: w, height: h,
-        filterMs: tFilter, totalMs: tTotal, sizeKB: kb,
+        filterMs: tFilter, totalMs: tTotal, sizeKB: kb, quality,
       };
       st.className = 'status ok';
-      st.textContent = `찍었어요. ${w}×${h}, ${kb}KB, 처리 ${tTotal}ms`;
+      st.textContent = `찍었어요. ${w}×${h}, ${kb}KB (품질 ${quality}), 처리 ${tTotal}ms`;
       $('shotInfo').innerHTML = [
         ['필름', { warm: '따뜻한 컬러', bw: '흑백', flash: '플래시' }[film]],
         ['크기', `${w}×${h}`],
-        ['용량', `${kb}KB (목표 300~500KB)`],
+        ['용량', `${kb}KB (목표 300~500KB, 품질 ${quality})`],
         ['효과 처리', `${tFilter}ms`],
         ['전체 처리', `${tTotal}ms (목표 1,500ms 이내)`],
       ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join('');
@@ -609,13 +620,13 @@
       result.share = { status: 'ok' };
       st.className = 'status ok';
       st.textContent = '공유 화면이 열렸고 완료됐어요. "이미지 저장"을 눌렀다면 앨범을 확인해 주세요.';
-      enableAlbumButtons();
+      enableAlbumButtons('share');
     } catch (err) {
       if (err && err.name === 'AbortError') {
         result.share = { status: 'cancel', error: 'AbortError' };
         st.className = 'status warn';
         st.textContent = '공유 화면이 열렸다가 취소됐어요. 공유 화면이 열린 것 자체는 성공이에요.';
-        enableAlbumButtons();
+        enableAlbumButtons('share');
       } else {
         result.share = { status: 'bad', error: err && err.name, message: err && err.message };
         st.className = 'status bad';
@@ -638,7 +649,7 @@
       result.download = { status: 'tried' };
       st.className = 'status warn';
       st.textContent = '다운로드를 시도했어요. 아이폰은 보통 "파일" 앱에 저장돼요. 어디에 저장됐는지 확인해 주세요.';
-      enableAlbumButtons();
+      enableAlbumButtons('download');
     } catch (err) {
       result.download = { status: 'bad', error: String(err && err.message || err) };
       st.className = 'status bad';
@@ -647,22 +658,25 @@
     renderChecks();
   });
 
-  function enableAlbumButtons() {
+  const METHOD_LABEL = { share: '공유하기', download: '다운로드' };
+  function enableAlbumButtons(method) {
+    lastSaveMethod = method;
+    $('albumQuestion').innerHTML = `방금 <strong>${METHOD_LABEL[method]}</strong>로 저장한 사진이 사진 앱(앨범)에 들어갔나요?`;
     $('albumYesBtn').disabled = false;
     $('albumNoBtn').disabled = false;
   }
-  $('albumYesBtn').addEventListener('click', () => {
-    result.album = { status: 'ok' };
-    $('saveStatus').className = 'status ok';
-    $('saveStatus').textContent = '앨범 저장 확인 완료.';
+  function recordAlbum(ok) {
+    if (!lastSaveMethod) return;
+    const key = lastSaveMethod === 'share' ? 'albumShare' : 'albumDownload';
+    result[key] = { status: ok ? 'ok' : 'bad' };
+    $('saveStatus').className = 'status ' + (ok ? 'ok' : 'bad');
+    $('saveStatus').textContent = `${METHOD_LABEL[lastSaveMethod]}: 앨범에 ${ok ? '들어갔다고' : '없다고'} 기록했어요.`;
+    $('albumYesBtn').disabled = true;
+    $('albumNoBtn').disabled = true;
     renderChecks();
-  });
-  $('albumNoBtn').addEventListener('click', () => {
-    result.album = { status: 'bad' };
-    $('saveStatus').className = 'status bad';
-    $('saveStatus').textContent = '앨범에 저장되지 않았다고 기록했어요.';
-    renderChecks();
-  });
+  }
+  $('albumYesBtn').addEventListener('click', () => recordAlbum(true));
+  $('albumNoBtn').addEventListener('click', () => recordAlbum(false));
 
   // ---------- 5. 셔터 느낌 ----------
   let audioCtx = null;
@@ -745,7 +759,8 @@
       ['촬영 + 필름 효과', result.capture.status],
       ['공유하기로 저장', result.share.status],
       ['다운로드로 저장', result.download.status],
-      ['앨범에 실제 저장', result.album.status],
+      ['앨범에 들어감 (공유하기)', result.albumShare.status],
+      ['앨범에 들어감 (다운로드)', result.albumDownload.status],
       ['셔터 소리', result.sound.status],
       ['진동', result.vibrate.status],
     ];
@@ -758,13 +773,13 @@
     const e = result.env;
     const c = result.camera, p = result.capture;
     const lines = [
-      `[한롤한롤 검증] ${new Date().toLocaleString('ko-KR')}`,
+      `[한롤한롤 검증 v2] ${new Date().toLocaleString('ko-KR')}`,
       `기기: ${e.os} / 브라우저: ${e.browser}${e.inapp ? ' (인앱)' : ''}`,
       `HTTPS: ${e.secureContext ? 'O' : 'X'} / 카메라 API: ${e.mediaDevices ? 'O' : 'X'} / 파일 공유: ${e.webShareFiles ? 'O' : 'X'}`,
       `카메라: ${c.status}${c.error ? ' (' + c.error + ')' : ''}${c.width ? ` ${c.width}×${c.height}, ${c.startMs}ms` : ''}`,
-      `촬영: ${p.status}${p.sizeKB ? ` ${p.width}×${p.height}, ${p.sizeKB}KB, ${p.totalMs}ms` : ''}${p.error ? ' (' + p.error + ')' : ''}`,
+      `촬영: ${p.status}${p.sizeKB ? ` ${p.width}×${p.height}, ${p.sizeKB}KB (품질 ${p.quality}), ${p.totalMs}ms` : ''}${p.error ? ' (' + p.error + ')' : ''}`,
       `공유 저장: ${result.share.status}${result.share.error ? ' (' + result.share.error + ')' : ''}`,
-      `다운로드: ${result.download.status} / 앨범 확인: ${result.album.status}`,
+      `앨범(공유하기): ${result.albumShare.status} / 다운로드: ${result.download.status} / 앨범(다운로드): ${result.albumDownload.status}`,
       `소리: ${result.sound.status} / 진동: ${result.vibrate.status}`,
     ];
     if (e.inapp) lines.push(`외부 브라우저 열기: ${result.external.status}${result.external.method ? ' (' + result.external.method + ')' : ''}`);
