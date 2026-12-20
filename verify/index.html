@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>한롤한롤 · 기술 검증</title>
+<style>
+  :root {
+    --bg: #f6f1e7;
+    --card: #fffdf8;
+    --ink: #2a2520;
+    --muted: #7a7065;
+    --line: #e4dccd;
+    --accent: #d9531e;
+    --ok: #2f7d4a;
+    --bad: #b3261e;
+    --warn: #a86a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  h2 .step {
+    background: var(--ink); color: #fff; border-radius: 999px;
+    font-size: 12px; width: 22px; height: 22px; display: inline-flex;
+    align-items: center; justify-content: center;
+  }
+  p.help { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  dl { display: grid; grid-template-columns: 9.5em 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; word-break: break-all; }
+  button {
+    font: inherit; font-size: 15px; font-weight: 600;
+    min-height: 48px; padding: 0 16px; border-radius: 12px;
+    border: 1px solid var(--ink); background: var(--ink); color: #fff;
+    cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--ink); }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .row > button { flex: 1 1 auto; }
+  .viewfinder {
+    position: relative; background: #111; border-radius: 10px; overflow: hidden;
+    aspect-ratio: 3 / 4; margin: 10px 0; display: none;
+  }
+  .viewfinder.on { display: block; }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shutter {
+    width: 72px; height: 72px; border-radius: 50%; padding: 0;
+    background: #fff; border: 5px solid var(--accent); color: var(--accent);
+    font-size: 13px;
+  }
+  .shutter-row { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 6px 0 4px; }
+  .films { display: flex; gap: 6px; margin: 4px 0 8px; }
+  .films label {
+    flex: 1; text-align: center; border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 4px; font-size: 13px; cursor: pointer; background: #fff;
+  }
+  .films input { display: none; }
+  .films input:checked + span { color: var(--accent); font-weight: 700; }
+  .films label:has(input:checked) { border-color: var(--accent); }
+  img.preview { width: 100%; border-radius: 8px; display: none; margin: 10px 0 6px; }
+  .status { font-size: 13px; margin-top: 8px; min-height: 1.5em; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--bad); }
+  .status.warn { color: var(--warn); }
+  ul.checks { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+  ul.checks li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  ul.checks li:last-child { border-bottom: 0; }
+  .badge { font-weight: 700; white-space: nowrap; }
+  .badge.ok { color: var(--ok); }
+  .badge.bad { color: var(--bad); }
+  .badge.wait { color: var(--muted); }
+  .badge.warn { color: var(--warn); }
+  .banner {
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px;
+    background: #fff4e5; border: 1px solid #f0c98a; display: none;
+  }
+  .banner.on { display: block; }
+  .banner strong { display: block; margin-bottom: 4px; }
+  textarea { width: 100%; min-height: 120px; font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>한롤한롤 · 기술 검증</h1>
+  <p class="sub">이 폰과 브라우저에서 카메라 촬영과 사진 저장이 되는지 확인하는 시험 페이지예요. 찍은 사진은 이 폰 밖으로 보내지 않아요.</p>
+
+  <div class="banner" id="inappBanner">
+    <strong id="inappTitle">앱 안의 브라우저에서 열렸어요</strong>
+    <span id="inappText">카메라가 안 될 수 있어요. 아래 버튼으로 사파리·크롬에서 다시 열어보는 것도 시험해 주세요.</span>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="openExternalBtn" type="button">외부 브라우저로 열기 (시험)</button>
+      <button class="ghost" id="copyUrlBtn" type="button">주소 복사</button>
+    </div>
+    <div class="status" id="externalStatus"></div>
+  </div>
+
+  <section>
+    <h2><span class="step">1</span>환경</h2>
+    <dl id="envList"></dl>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>카메라</h2>
+    <p class="help">버튼을 누르면 카메라 권한을 물어봐요. "허용"을 눌러 주세요.</p>
+    <div class="row">
+      <button id="startCamBtn" type="button">카메라 켜기</button>
+      <button class="ghost" id="flipBtn" type="button" disabled>앞/뒤 전환</button>
+    </div>
+    <div class="viewfinder" id="viewfinder">
+      <video id="video" playsinline muted autoplay></video>
+    </div>
+    <div class="status" id="camStatus"></div>
+    <dl id="camInfo" style="margin-top:8px"></dl>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>촬영과 필름 효과</h2>
+    <p class="help">필름을 고르고 셔터를 눌러 주세요. 실제 서비스에서는 현상 전까지 사진을 보여주지 않지만, 시험이라 결과를 보여드려요.</p>
+    <div class="films" role="radiogroup" aria-label="필름 느낌">
+      <label><input type="radio" name="film" value="warm" checked><span>따뜻한 컬러</span></label>
+      <label><input type="radio" name="film" value="bw"><span>흑백</span></label>
+      <label><input type="radio" name="film" value="flash"><span>플래시</span></label>
+    </div>
+    <div class="shutter-row">
+      <button class="shutter" id="shutterBtn" type="button" disabled aria-label="셔터">찰칵</button>
+    </div>
+    <img class="preview" id="preview" alt="방금 찍은 시험 사진">
+    <div class="status" id="shotStatus"></div>
+    <dl id="shotInfo" style="margin-top:8px"></dl>
+  </section>
+
+  <section>
+    <h2><span class="step">4</span>앨범에 저장</h2>
+    <p class="help">두 방법을 모두 눌러 보고, 실제로 사진 앱(앨범)에 들어갔는지 확인해 주세요.</p>
+    <div class="row">
+      <button id="shareBtn" type="button" disabled>공유하기로 저장</button>
+      <button class="ghost" id="downloadBtn" type="button" disabled>다운로드로 저장</button>
+    </div>
+    <div class="status" id="saveStatus"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="albumYesBtn" type="button" disabled>앨범에 들어갔어요</button>
+      <button class="ghost" id="albumNoBtn" type="button" disabled>앨범에 없어요</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step">5</span>셔터 느낌</h2>
+    <div class="row">
+      <button class="ghost" id="soundBtn" type="button">셔터 소리 시험</button>
+      <button class="ghost" id="vibrateBtn" type="button">진동 시험</button>
+    </div>
+    <div class="status" id="feelStatus"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">6</span>결과</h2>
+    <ul class="checks" id="checks"></ul>
+    <p class="help" style="margin-top:12px">아래 버튼으로 결과를 복사해서 체크리스트 문서나 메시지에 붙여 넣어 주세요.</p>
+    <div class="row">
+      <button id="copyResultBtn" type="button">결과 복사</button>
+    </div>
+    <div class="status" id="copyStatus"></div>
+    <textarea id="resultText" readonly aria-label="결과 텍스트"></textarea>
+    <p class="note">검증 페이지 v1 · 2026-12-20</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const ua = navigator.userAgent;
+
+  // ---------- 결과 저장소 ----------
+  const result = {
+    page: 'hanrollx2-verify-v1',
+    time: new Date().toISOString(),
+    env: {},
+    camera: { status: 'wait' },
+    capture: { status: 'wait' },
+    share: { status: 'wait' },
+    download: { status: 'wait' },
+    album: { status: 'wait' },
+    sound: { status: 'wait' },
+    vibrate: { status: 'wait' },
+    external: { status: 'wait' },
+  };
+
+  // ---------- 1. 환경 ----------
+  function detectBrowser() {
+    const inapp = [
+      [/KAKAOTALK/i, '카카오톡'],
+      [/Instagram/i, '인스타그램'],
+      [/FBAN|FBAV|FB_IAB/i, '페이스북'],
+      [/NAVER\(inapp|NAVER/i, '네이버 앱'],
+      [/DaumApps/i, '다음 앱'],
+      [/Line\//i, '라인'],
+      [/everytimeApp/i, '에브리타임'],
+      [/Threads/i, '스레드'],
+    ];
+    for (const [re, name] of inapp) {
+      if (re.test(ua)) return { inapp: true, name };
+    }
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (/SamsungBrowser/i.test(ua)) return { inapp: false, name: '삼성 인터넷' };
+    if (/CriOS/i.test(ua)) return { inapp: false, name: '크롬 (iOS)' };
+    if (/FxiOS|Firefox/i.test(ua)) return { inapp: false, name: '파이어폭스' };
+    if (/EdgiOS|EdgA|Edg\//i.test(ua)) return { inapp: false, name: '엣지' };
+    if (isIOS && /Safari/i.test(ua)) return { inapp: false, name: '사파리' };
+    if (isIOS) return { inapp: true, name: '알 수 없는 iOS 앱 내 브라우저' };
+    if (/; wv\)/i.test(ua)) return { inapp: true, name: '알 수 없는 안드로이드 앱 내 브라우저' };
+    if (/Chrome/i.test(ua)) return { inapp: false, name: '크롬' };
+    return { inapp: false, name: '알 수 없음' };
+  }
+
+  function detectOS() {
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      const m = ua.match(/OS (\d+)[_.](\d+)/);
+      return { os: 'iOS', version: m ? `${m[1]}.${m[2]}` : '?' };
+    }
+    const a = ua.match(/Android (\d+(\.\d+)?)/);
+    if (a) return { os: 'Android', version: a[1] };
+    if (/Mac OS X/i.test(ua)) return { os: 'macOS', version: '' };
+    if (/Windows/i.test(ua)) return { os: 'Windows', version: '' };
+    return { os: '?', version: '' };
+  }
+
+  function canShareFiles() {
+    try {
+      if (!navigator.canShare) return false;
+      const f = new File([new Blob(['x'], { type: 'image/jpeg' })], 'test.jpg', { type: 'image/jpeg' });
+      return navigator.canShare({ files: [f] });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const browser = detectBrowser();
+  const os = detectOS();
+  result.env = {
+    os: `${os.os} ${os.version}`.trim(),
+    browser: browser.name,
+    inapp: browser.inapp,
+    secureContext: window.isSecureContext,
+    mediaDevices: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+    webShare: typeof navigator.share === 'function',
+    webShareFiles: canShareFiles(),
+    vibrateApi: typeof navigator.vibrate === 'function',
+    screen: `${screen.width}×${screen.height} @${window.devicePixelRatio}x`,
+    userAgent: ua,
+  };
+
+  function yn(v) { return v ? '예' : '아니요'; }
+  function renderEnv() {
+    const e = result.env;
+    const rows = [
+      ['운영체제', e.os],
+      ['브라우저', e.browser + (e.inapp ? ' (앱 안의 브라우저)' : '')],
+      ['HTTPS(보안 연결)', yn(e.secureContext)],
+      ['카메라 API', yn(e.mediaDevices)],
+      ['공유하기 API', yn(e.webShare)],
+      ['파일 공유 가능', yn(e.webShareFiles)],
+      ['진동 API', yn(e.vibrateApi)],
+      ['화면', e.screen],
+      ['User Agent', e.userAgent],
+    ];
+    $('envList').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join('');
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---------- 인앱 브라우저 안내 ----------
+  if (browser.inapp) {
+    $('inappBanner').classList.add('on');
+    $('inappTitle').textContent = `${browser.name} 안의 브라우저에서 열렸어요`;
+  }
+
+  $('openExternalBtn').addEventListener('click', () => {
+    const url = location.href;
+    let target = null;
+    if (/KAKAOTALK/i.test(ua)) {
+      target = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+    } else if (os.os === 'Android') {
+      const noScheme = url.replace(/^https?:\/\//, '');
+      target = `intent://${noScheme}#Intent;scheme=https;package=com.android.chrome;end`;
+    }
+    if (target) {
+      result.external = { status: 'tried', method: target.split(':')[0] };
+      $('externalStatus').className = 'status warn';
+      $('externalStatus').textContent = '외부 브라우저 열기를 시도했어요. 열렸는지 아래 결과에 함께 적어 주세요.';
+      location.href = target;
+    } else {
+      result.external = { status: 'unsupported' };
+      $('externalStatus').className = 'status warn';
+      $('externalStatus').textContent = '이 앱은 자동으로 여는 방법이 없어요. 화면 오른쪽 위 메뉴(… 또는 ⋮)에서 "다른 브라우저로 열기"를 찾아 주세요.';
+    }
+    renderChecks();
+  });
+
+  $('copyUrlBtn').addEventListener('click', async () => {
+    const ok = await copyText(location.href);
+    $('externalStatus').className = 'status ' + (ok ? 'ok' : 'bad');
+    $('externalStatus').textContent = ok ? '주소를 복사했어요. 사파리나 크롬에 붙여 넣어 열어 주세요.' : '복사하지 못했어요. 주소창을 길게 눌러 복사해 주세요.';
+  });
+
+  // ---------- 2. 카메라 ----------
+  let stream = null;
+  let facing = 'environment';
+  const video = $('video');
+
+  function cameraErrorMessage(err) {
+    const name = err && err.name;
+    switch (name) {
+      case 'NotAllowedError':
+        return '카메라 권한이 거부됐어요. 브라우저 설정에서 카메라를 허용해 주세요. (앱 안의 브라우저라면 막혀 있을 수 있어요)';
+      case 'NotFoundError':
+        return '카메라를 찾지 못했어요.';
+      case 'NotReadableError':
+        return '다른 앱이 카메라를 쓰고 있어서 켤 수 없어요.';
+      case 'OverconstrainedError':
+        return '요청한 카메라 조건을 맞출 수 없어요.';
+      case 'SecurityError':
+        return '보안 설정 때문에 카메라를 쓸 수 없어요.';
+      case 'TypeError':
+        return '이 브라우저는 카메라 기능을 지원하지 않거나 HTTPS가 아니에요.';
+      default:
+        return '카메라를 켜지 못했어요.';
+    }
+  }
+
+  async function startCamera() {
+    const st = $('camStatus');
+    if (!result.env.mediaDevices) {
+      result.camera = { status: 'bad', error: 'NoMediaDevices', secureContext: window.isSecureContext };
+      st.className = 'status bad';
+      st.textContent = window.isSecureContext
+        ? '이 브라우저에는 카메라 기능이 없어요.'
+        : 'HTTPS 주소가 아니라서 카메라를 쓸 수 없어요.';
+      renderChecks();
+      return;
+    }
+    stopCamera();
+    st.className = 'status';
+    st.textContent = '카메라를 켜는 중…';
+    const t0 = performance.now();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facing },
+          width: { ideal: 1920 },
+          height: { ideal: 1440 },
+        },
+        audio: false,
+      });
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      await waitForVideo();
+      const ms = Math.round(performance.now() - t0);
+      const track = stream.getVideoTracks()[0];
+      const s = track.getSettings ? track.getSettings() : {};
+      result.camera = {
+        status: 'ok',
+        startMs: ms,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        facingMode: s.facingMode || facing,
+        label: track.label || '',
+      };
+      $('viewfinder').classList.add('on');
+      $('shutterBtn').disabled = false;
+      $('flipBtn').disabled = false;
+      st.className = 'status ok';
+      st.textContent = `카메라가 켜졌어요 (${ms}ms).`;
+      $('camInfo').innerHTML = [
+        ['해상도', `${video.videoWidth}×${video.videoHeight}`],
+        ['방향', s.facingMode || facing],
+        ['장치', track.label || '-'],
+      ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join('');
+    } catch (err) {
+      result.camera = { status: 'bad', error: err && err.name, message: err && err.message };
+      st.className = 'status bad';
+      st.textContent = cameraErrorMessage(err) + (err && err.name ? ` (${err.name})` : '');
+    }
+    renderChecks();
+  }
+
+  function waitForVideo() {
+    return new Promise((resolve) => {
+      if (video.videoWidth > 0) return resolve();
+      const done = () => { video.removeEventListener('loadedmetadata', done); resolve(); };
+      video.addEventListener('loadedmetadata', done);
+      setTimeout(resolve, 3000);
+    });
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+  }
+
+  $('startCamBtn').addEventListener('click', startCamera);
+  $('flipBtn').addEventListener('click', () => {
+    facing = facing === 'environment' ? 'user' : 'environment';
+    startCamera();
+  });
+
+  // ---------- 3. 촬영과 필름 효과 ----------
+  let lastBlob = null;
+  let lastUrl = null;
+  let lastShotAt = 0;
+
+  function currentFilm() {
+    const el = document.querySelector('input[name="film"]:checked');
+    return el ? el.value : 'warm';
+  }
+
+  function clamp(v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+  // 필름 느낌을 픽셀 단위로 적용 (캔버스 filter 속성은 브라우저마다 지원이 달라서 직접 계산)
+  function applyFilm(ctx, w, h, film) {
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const cx = w / 2, cy = h / 2;
+    const maxDist = Math.sqrt(cx * cx + cy * cy);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let r = d[i], g = d[i + 1], b = d[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        if (film === 'bw') {
+          // 대비를 살짝 올린 흑백
+          let v = (lum - 128) * 1.18 + 128;
+          r = g = b = v;
+        } else if (film === 'warm') {
+          // 따뜻하고 살짝 바랜 컬러
+          r = r * 1.08 + 10;
+          g = g * 1.02 + 4;
+          b = b * 0.88;
+          // 채도 살짝 낮춤
+          r = lum + (r - lum) * 0.85;
+          g = lum + (g - lum) * 0.85;
+          b = lum + (b - lum) * 0.85;
+          // 검은색을 살짝 들어 올림 (바랜 느낌)
+          r = r * 0.92 + 18; g = g * 0.92 + 14; b = b * 0.92 + 12;
+        } else if (film === 'flash') {
+          // 플래시: 밝고 대비 강하게, 살짝 차갑게
+          r = (r - 128) * 1.25 + 128 + 18;
+          g = (g - 128) * 1.25 + 128 + 18;
+          b = (b - 128) * 1.25 + 128 + 26;
+        }
+
+        // 비네팅
+        const dx = x - cx, dy = y - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy) / maxDist;
+        const vig = film === 'flash' ? 1 - Math.pow(dist, 2.2) * 0.55 : 1 - Math.pow(dist, 2.4) * 0.38;
+
+        // 그레인
+        const grain = (Math.random() - 0.5) * (film === 'bw' ? 26 : 16);
+
+        d[i] = clamp(r * vig + grain);
+        d[i + 1] = clamp(g * vig + grain);
+        d[i + 2] = clamp(b * vig + grain);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function drawDateStamp(ctx, w, h) {
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(2);
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const text = `'${yy} ${mm} ${dd}`;
+    const size = Math.round(Math.min(w, h) * 0.045);
+    ctx.save();
+    ctx.font = `bold ${size}px "Courier New", ui-monospace, monospace`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.shadowColor = 'rgba(255, 120, 30, 0.85)';
+    ctx.shadowBlur = size * 0.35;
+    ctx.fillStyle = '#ffb347';
+    ctx.fillText(text, w - size * 1.1, h - size * 0.9);
+    ctx.restore();
+  }
+
+  function toBlob(canvas, type, quality) {
+    return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  }
+
+  async function shoot() {
+    const now = performance.now();
+    if (now - lastShotAt < 1500) return; // 연속 촬영 방지 (PRD C-6)
+    lastShotAt = now;
+    const st = $('shotStatus');
+    if (!stream || !video.videoWidth) {
+      st.className = 'status bad';
+      st.textContent = '먼저 카메라를 켜 주세요.';
+      return;
+    }
+    playShutter();
+    tryVibrate(30);
+    $('shutterBtn').disabled = true;
+    st.className = 'status';
+    st.textContent = '필름 효과를 입히는 중…';
+
+    // 화면을 그리게 한 박자 쉬고 처리
+    await new Promise((r) => setTimeout(r, 30));
+
+    const t0 = performance.now();
+    try {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const longSide = 1600; // PRD 6장: 긴 변 1,600px
+      const scale = Math.min(1, longSide / Math.max(vw, vh));
+      const w = Math.round(vw * scale), h = Math.round(vh * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, w, h);
+      const film = currentFilm();
+      applyFilm(ctx, w, h, film);
+      drawDateStamp(ctx, w, h);
+      const tFilter = Math.round(performance.now() - t0);
+
+      const blob = await toBlob(canvas, 'image/jpeg', 0.8);
+      const tTotal = Math.round(performance.now() - t0);
+      if (!blob) throw new Error('toBlob returned null');
+
+      lastBlob = blob;
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(blob);
+      $('preview').src = lastUrl;
+      $('preview').style.display = 'block';
+
+      const kb = Math.round(blob.size / 1024);
+      result.capture = {
+        status: 'ok', film, width: w, height: h,
+        filterMs: tFilter, totalMs: tTotal, sizeKB: kb,
+      };
+      st.className = 'status ok';
+      st.textContent = `찍었어요. ${w}×${h}, ${kb}KB, 처리 ${tTotal}ms`;
+      $('shotInfo').innerHTML = [
+        ['필름', { warm: '따뜻한 컬러', bw: '흑백', flash: '플래시' }[film]],
+        ['크기', `${w}×${h}`],
+        ['용량', `${kb}KB (목표 300~500KB)`],
+        ['효과 처리', `${tFilter}ms`],
+        ['전체 처리', `${tTotal}ms (목표 1,500ms 이내)`],
+      ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join('');
+      $('shareBtn').disabled = false;
+      $('downloadBtn').disabled = false;
+    } catch (err) {
+      result.capture = { status: 'bad', error: String(err && err.message || err) };
+      st.className = 'status bad';
+      st.textContent = '사진을 만들지 못했어요: ' + (err && err.message || err);
+    } finally {
+      setTimeout(() => { $('shutterBtn').disabled = !stream; }, Math.max(0, 1500 - (performance.now() - now)));
+      renderChecks();
+    }
+  }
+
+  $('shutterBtn').addEventListener('click', shoot);
+
+  // ---------- 4. 저장 ----------
+  function fileName() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `hanroll_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+  }
+
+  $('shareBtn').addEventListener('click', async () => {
+    const st = $('saveStatus');
+    if (!lastBlob) return;
+    const file = new File([lastBlob], fileName(), { type: 'image/jpeg' });
+    if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+      result.share = { status: 'bad', error: 'canShare false' };
+      st.className = 'status bad';
+      st.textContent = '이 브라우저는 사진 파일 공유를 지원하지 않아요. "다운로드로 저장"을 시험해 주세요.';
+      renderChecks();
+      return;
+    }
+    try {
+      await navigator.share({ files: [file], title: '한롤한롤 시험 사진' });
+      result.share = { status: 'ok' };
+      st.className = 'status ok';
+      st.textContent = '공유 화면이 열렸고 완료됐어요. "이미지 저장"을 눌렀다면 앨범을 확인해 주세요.';
+      enableAlbumButtons();
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        result.share = { status: 'cancel', error: 'AbortError' };
+        st.className = 'status warn';
+        st.textContent = '공유 화면이 열렸다가 취소됐어요. 공유 화면이 열린 것 자체는 성공이에요.';
+        enableAlbumButtons();
+      } else {
+        result.share = { status: 'bad', error: err && err.name, message: err && err.message };
+        st.className = 'status bad';
+        st.textContent = '공유 화면을 열지 못했어요' + (err && err.name ? ` (${err.name})` : '');
+      }
+    }
+    renderChecks();
+  });
+
+  $('downloadBtn').addEventListener('click', () => {
+    const st = $('saveStatus');
+    if (!lastBlob) return;
+    try {
+      const a = document.createElement('a');
+      a.href = lastUrl;
+      a.download = fileName();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      result.download = { status: 'tried' };
+      st.className = 'status warn';
+      st.textContent = '다운로드를 시도했어요. 아이폰은 보통 "파일" 앱에 저장돼요. 어디에 저장됐는지 확인해 주세요.';
+      enableAlbumButtons();
+    } catch (err) {
+      result.download = { status: 'bad', error: String(err && err.message || err) };
+      st.className = 'status bad';
+      st.textContent = '다운로드를 시작하지 못했어요.';
+    }
+    renderChecks();
+  });
+
+  function enableAlbumButtons() {
+    $('albumYesBtn').disabled = false;
+    $('albumNoBtn').disabled = false;
+  }
+  $('albumYesBtn').addEventListener('click', () => {
+    result.album = { status: 'ok' };
+    $('saveStatus').className = 'status ok';
+    $('saveStatus').textContent = '앨범 저장 확인 완료.';
+    renderChecks();
+  });
+  $('albumNoBtn').addEventListener('click', () => {
+    result.album = { status: 'bad' };
+    $('saveStatus').className = 'status bad';
+    $('saveStatus').textContent = '앨범에 저장되지 않았다고 기록했어요.';
+    renderChecks();
+  });
+
+  // ---------- 5. 셔터 느낌 ----------
+  let audioCtx = null;
+  function playShutter() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t = audioCtx.currentTime;
+      // 짧은 잡음 두 번으로 "찰-칵" 느낌
+      [0, 0.07].forEach((offset, k) => {
+        const len = Math.floor(audioCtx.sampleRate * 0.035);
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const gain = audioCtx.createGain();
+        gain.gain.value = k === 0 ? 0.5 : 0.8;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = k === 0 ? 1800 : 900;
+        src.connect(filter).connect(gain).connect(audioCtx.destination);
+        src.start(t + offset);
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function tryVibrate(ms) {
+    try {
+      return typeof navigator.vibrate === 'function' ? navigator.vibrate(ms) : false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  $('soundBtn').addEventListener('click', () => {
+    const ok = playShutter();
+    result.sound = { status: ok ? 'tried' : 'bad' };
+    $('feelStatus').className = 'status ' + (ok ? 'warn' : 'bad');
+    $('feelStatus').textContent = ok
+      ? '소리를 재생했어요. 들렸나요? 아이폰은 무음 모드면 안 들릴 수 있어요.'
+      : '이 브라우저는 소리 재생을 지원하지 않아요.';
+    renderChecks();
+  });
+
+  $('vibrateBtn').addEventListener('click', () => {
+    const ok = tryVibrate([40, 60, 40]);
+    result.vibrate = { status: ok ? 'tried' : 'unsupported' };
+    $('feelStatus').className = 'status ' + (ok ? 'warn' : 'bad');
+    $('feelStatus').textContent = ok
+      ? '진동을 요청했어요. 느껴졌나요?'
+      : '이 브라우저는 진동을 지원하지 않아요. (아이폰은 원래 지원하지 않아요)';
+    renderChecks();
+  });
+
+  // ---------- 6. 결과 ----------
+  function badge(status) {
+    const map = {
+      ok: ['ok', '✅ 성공'],
+      bad: ['bad', '❌ 실패'],
+      wait: ['wait', '— 아직'],
+      tried: ['warn', '🔸 시도함'],
+      cancel: ['warn', '🔸 열림(취소)'],
+      unsupported: ['bad', '❌ 미지원'],
+    };
+    const [cls, text] = map[status] || ['wait', status];
+    return `<span class="badge ${cls}">${text}</span>`;
+  }
+
+  function renderChecks() {
+    const e = result.env;
+    const items = [
+      ['HTTPS 보안 연결', e.secureContext ? 'ok' : 'bad'],
+      ['카메라 켜기', result.camera.status],
+      ['촬영 + 필름 효과', result.capture.status],
+      ['공유하기로 저장', result.share.status],
+      ['다운로드로 저장', result.download.status],
+      ['앨범에 실제 저장', result.album.status],
+      ['셔터 소리', result.sound.status],
+      ['진동', result.vibrate.status],
+    ];
+    if (e.inapp) items.push(['외부 브라우저로 열기', result.external.status]);
+    $('checks').innerHTML = items.map(([k, s]) => `<li><span>${k}</span>${badge(s)}</li>`).join('');
+    $('resultText').value = summaryText();
+  }
+
+  function summaryText() {
+    const e = result.env;
+    const c = result.camera, p = result.capture;
+    const lines = [
+      `[한롤한롤 검증] ${new Date().toLocaleString('ko-KR')}`,
+      `기기: ${e.os} / 브라우저: ${e.browser}${e.inapp ? ' (인앱)' : ''}`,
+      `HTTPS: ${e.secureContext ? 'O' : 'X'} / 카메라 API: ${e.mediaDevices ? 'O' : 'X'} / 파일 공유: ${e.webShareFiles ? 'O' : 'X'}`,
+      `카메라: ${c.status}${c.error ? ' (' + c.error + ')' : ''}${c.width ? ` ${c.width}×${c.height}, ${c.startMs}ms` : ''}`,
+      `촬영: ${p.status}${p.sizeKB ? ` ${p.width}×${p.height}, ${p.sizeKB}KB, ${p.totalMs}ms` : ''}${p.error ? ' (' + p.error + ')' : ''}`,
+      `공유 저장: ${result.share.status}${result.share.error ? ' (' + result.share.error + ')' : ''}`,
+      `다운로드: ${result.download.status} / 앨범 확인: ${result.album.status}`,
+      `소리: ${result.sound.status} / 진동: ${result.vibrate.status}`,
+    ];
+    if (e.inapp) lines.push(`외부 브라우저 열기: ${result.external.status}${result.external.method ? ' (' + result.external.method + ')' : ''}`);
+    lines.push(`UA: ${e.userAgent}`);
+    return lines.join('\n');
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* 아래 방식으로 다시 시도 */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  $('copyResultBtn').addEventListener('click', async () => {
+    const ok = await copyText(summaryText());
+    $('copyStatus').className = 'status ' + (ok ? 'ok' : 'bad');
+    $('copyStatus').textContent = ok ? '결과를 복사했어요.' : '복사하지 못했어요. 아래 글상자를 길게 눌러 복사해 주세요.';
+  });
+
+  window.addEventListener('pagehide', stopCamera);
+
+  renderEnv();
+  renderChecks();
+})();
+</script>
+</body>
+</html>
