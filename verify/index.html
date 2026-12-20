@@ -76,7 +76,7 @@
   .films input { display: none; }
   .films input:checked + span { color: var(--accent); font-weight: 700; }
   .films label:has(input:checked) { border-color: var(--accent); }
-  img.preview { width: 100%; border-radius: 8px; display: none; margin: 10px 0 6px; }
+  img.preview { width: 100%; border-radius: 8px; display: none; margin: 10px 0 6px; -webkit-touch-callout: default; }
   .status { font-size: 13px; margin-top: 8px; min-height: 1.5em; }
   .status.ok { color: var(--ok); }
   .status.bad { color: var(--bad); }
@@ -156,6 +156,14 @@
       <button id="shareBtn" type="button" disabled>공유하기로 저장</button>
       <button class="ghost" id="downloadBtn" type="button" disabled>다운로드로 저장</button>
     </div>
+    <div class="longpress" id="longpressBox">
+      <p class="help" style="margin:14px 0 6px"><strong>길게 눌러 저장 시험</strong> · 아래 사진을 길게 누르고 "이미지 저장"(또는 비슷한 메뉴)이 나오면 눌러 주세요.</p>
+      <img class="preview" id="savePreview" alt="길게 눌러 저장할 시험 사진" style="max-width:60%">
+      <div class="row">
+        <button class="ghost" id="longpressBtn" type="button" disabled>길게 눌러 저장해 봤어요</button>
+        <button class="ghost" id="longpressNoMenuBtn" type="button" disabled>저장 메뉴가 안 나와요</button>
+      </div>
+    </div>
     <div class="status" id="saveStatus"></div>
     <p class="help" id="albumQuestion" style="margin:12px 0 6px">저장한 뒤 사진 앱(앨범)을 열어 확인해 주세요.</p>
     <div class="row">
@@ -182,7 +190,7 @@
     </div>
     <div class="status" id="copyStatus"></div>
     <textarea id="resultText" readonly aria-label="결과 텍스트"></textarea>
-    <p class="note">검증 페이지 v2 · 2026-12-20</p>
+    <p class="note">검증 페이지 v3 · 2026-12-20</p>
   </section>
 </main>
 
@@ -195,7 +203,7 @@
 
   // ---------- 결과 저장소 ----------
   const result = {
-    page: 'hanrollx2-verify-v2',
+    page: 'hanrollx2-verify-v3',
     time: new Date().toISOString(),
     env: {},
     camera: { status: 'wait' },
@@ -204,6 +212,8 @@
     download: { status: 'wait' },
     albumShare: { status: 'wait' },
     albumDownload: { status: 'wait' },
+    longpress: { status: 'wait' },
+    albumLongpress: { status: 'wait' },
     sound: { status: 'wait' },
     vibrate: { status: 'wait' },
     external: { status: 'wait' },
@@ -585,6 +595,10 @@
       ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join('');
       $('shareBtn').disabled = false;
       $('downloadBtn').disabled = false;
+      $('savePreview').src = lastUrl;
+      $('savePreview').style.display = 'block';
+      $('longpressBtn').disabled = false;
+      $('longpressNoMenuBtn').disabled = false;
     } catch (err) {
       result.capture = { status: 'bad', error: String(err && err.message || err) };
       st.className = 'status bad';
@@ -611,7 +625,9 @@
     if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
       result.share = { status: 'bad', error: 'canShare false' };
       st.className = 'status bad';
-      st.textContent = '이 브라우저는 사진 파일 공유를 지원하지 않아요. "다운로드로 저장"을 시험해 주세요.';
+      st.textContent = result.env.inapp
+        ? '이 앱 안의 브라우저는 사진 파일 공유를 지원하지 않아요. "길게 눌러 저장"과 맨 위 "외부 브라우저로 열기"를 시험해 주세요.'
+        : '이 브라우저는 사진 파일 공유를 지원하지 않아요. "다운로드로 저장"을 시험해 주세요.';
       renderChecks();
       return;
     }
@@ -658,16 +674,16 @@
     renderChecks();
   });
 
-  const METHOD_LABEL = { share: '공유하기', download: '다운로드' };
+  const METHOD_LABEL = { share: '공유하기', download: '다운로드', longpress: '길게 눌러 저장' };
   function enableAlbumButtons(method) {
     lastSaveMethod = method;
-    $('albumQuestion').innerHTML = `방금 <strong>${METHOD_LABEL[method]}</strong>로 저장한 사진이 사진 앱(앨범)에 들어갔나요?`;
+    $('albumQuestion').innerHTML = `방금 <strong>${METHOD_LABEL[method]}</strong> 방법으로 저장한 사진이 사진 앱(앨범)에 들어갔나요?`;
     $('albumYesBtn').disabled = false;
     $('albumNoBtn').disabled = false;
   }
   function recordAlbum(ok) {
     if (!lastSaveMethod) return;
-    const key = lastSaveMethod === 'share' ? 'albumShare' : 'albumDownload';
+    const key = { share: 'albumShare', download: 'albumDownload', longpress: 'albumLongpress' }[lastSaveMethod];
     result[key] = { status: ok ? 'ok' : 'bad' };
     $('saveStatus').className = 'status ' + (ok ? 'ok' : 'bad');
     $('saveStatus').textContent = `${METHOD_LABEL[lastSaveMethod]}: 앨범에 ${ok ? '들어갔다고' : '없다고'} 기록했어요.`;
@@ -675,6 +691,20 @@
     $('albumNoBtn').disabled = true;
     renderChecks();
   }
+  $('longpressBtn').addEventListener('click', () => {
+    result.longpress = { status: 'tried' };
+    $('saveStatus').className = 'status warn';
+    $('saveStatus').textContent = '길게 눌러 저장을 시도했다고 기록했어요. 앨범을 확인해 주세요.';
+    enableAlbumButtons('longpress');
+    renderChecks();
+  });
+  $('longpressNoMenuBtn').addEventListener('click', () => {
+    result.longpress = { status: 'bad', error: 'no menu' };
+    result.albumLongpress = { status: 'bad' };
+    $('saveStatus').className = 'status bad';
+    $('saveStatus').textContent = '길게 눌러도 저장 메뉴가 안 나온다고 기록했어요.';
+    renderChecks();
+  });
   $('albumYesBtn').addEventListener('click', () => recordAlbum(true));
   $('albumNoBtn').addEventListener('click', () => recordAlbum(false));
 
@@ -761,6 +791,7 @@
       ['다운로드로 저장', result.download.status],
       ['앨범에 들어감 (공유하기)', result.albumShare.status],
       ['앨범에 들어감 (다운로드)', result.albumDownload.status],
+      ['앨범에 들어감 (길게 눌러 저장)', result.albumLongpress.status],
       ['셔터 소리', result.sound.status],
       ['진동', result.vibrate.status],
     ];
@@ -773,13 +804,14 @@
     const e = result.env;
     const c = result.camera, p = result.capture;
     const lines = [
-      `[한롤한롤 검증 v2] ${new Date().toLocaleString('ko-KR')}`,
+      `[한롤한롤 검증 v3] ${new Date().toLocaleString('ko-KR')}`,
       `기기: ${e.os} / 브라우저: ${e.browser}${e.inapp ? ' (인앱)' : ''}`,
       `HTTPS: ${e.secureContext ? 'O' : 'X'} / 카메라 API: ${e.mediaDevices ? 'O' : 'X'} / 파일 공유: ${e.webShareFiles ? 'O' : 'X'}`,
       `카메라: ${c.status}${c.error ? ' (' + c.error + ')' : ''}${c.width ? ` ${c.width}×${c.height}, ${c.startMs}ms` : ''}`,
       `촬영: ${p.status}${p.sizeKB ? ` ${p.width}×${p.height}, ${p.sizeKB}KB (품질 ${p.quality}), ${p.totalMs}ms` : ''}${p.error ? ' (' + p.error + ')' : ''}`,
       `공유 저장: ${result.share.status}${result.share.error ? ' (' + result.share.error + ')' : ''}`,
       `앨범(공유하기): ${result.albumShare.status} / 다운로드: ${result.download.status} / 앨범(다운로드): ${result.albumDownload.status}`,
+      `길게 눌러 저장: ${result.longpress.status}${result.longpress.error ? ' (' + result.longpress.error + ')' : ''} / 앨범(길게 눌러): ${result.albumLongpress.status}`,
       `소리: ${result.sound.status} / 진동: ${result.vibrate.status}`,
     ];
     if (e.inapp) lines.push(`외부 브라우저 열기: ${result.external.status}${result.external.method ? ' (' + result.external.method + ')' : ''}`);
